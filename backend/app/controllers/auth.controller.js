@@ -1,5 +1,6 @@
 const DocGiaService = require("../services/docgia.service");
 const MongoDB = require("../utils/mongodb.util");
+const NhanVienService = require("../services/nhanvien.service");
 
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -433,6 +434,91 @@ exports.changePassword = async (req, res, next) => {
         // Không trả mật khẩu hoặc bản băm về phía người dùng.
         return res.json({
             message: "Đổi mật khẩu thành công",
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Đăng nhập tài khoản nhân viên.
+exports.loginNhanVien = async (req, res, next) => {
+    // Lấy mã nhân viên và mật khẩu từ Body.
+    const { MSNV, Password } = req.body || {};
+
+    // Kiểm tra kiểu dữ liệu và thông tin bắt buộc.
+    if (
+        typeof MSNV !== "string" ||
+        typeof Password !== "string" ||
+        !MSNV.trim() ||
+        !Password.trim()
+    ) {
+        return res.status(400).json({
+            message: "Vui lòng nhập mã nhân viên và mật khẩu",
+        });
+    }
+
+    // Giới hạn độ dài dữ liệu đầu vào.
+    if (MSNV.trim().length > 30 || Buffer.byteLength(Password, "utf8") > 72) {
+        return res.status(400).json({
+            message: "Thông tin đăng nhập không hợp lệ",
+        });
+    }
+
+    // Chuẩn hóa mã nhân viên thành chữ hoa.
+    const msnv = MSNV.trim().toUpperCase();
+
+    try {
+        const nhanVienService = new NhanVienService(MongoDB.db);
+
+        // Tìm tài khoản trong collection NhanVien.
+        const nhanVien = await nhanVienService.findByMSNV(msnv);
+
+        if (!nhanVien) {
+            return res.status(401).json({
+                message: "Mã nhân viên hoặc mật khẩu không đúng",
+            });
+        }
+
+        // Kiểm tra mật khẩu với bản băm đã lưu.
+        const isPasswordValid = await bcrypt.compare(
+            Password,
+            nhanVien.Password,
+        );
+
+        if (!isPasswordValid) {
+            return res.status(401).json({
+                message: "Mã nhân viên hoặc mật khẩu không đúng",
+            });
+        }
+
+        // Chặn tài khoản không còn hoạt động.
+        if (nhanVien.TrangThai !== "active") {
+            return res.status(403).json({
+                message: "Tài khoản nhân viên đã bị khóa",
+            });
+        }
+
+        // Cấp token chứa mã nhân viên và vai trò.
+        const token = jwt.sign(
+            {
+                MSNV: nhanVien.MSNV,
+                role: "nhanvien",
+            },
+            config.auth.jwtSecret,
+            {
+                expiresIn: config.auth.jwtExpiresIn,
+            },
+        );
+
+        // Trả kết quả, không gửi mật khẩu về phía người dùng.
+        return res.json({
+            message: "Đăng nhập nhân viên thành công",
+            token,
+            nhanvien: {
+                MSNV: nhanVien.MSNV,
+                HoTenNV: nhanVien.HoTenNV,
+                ChucVu: nhanVien.ChucVu,
+            },
         });
     } catch (error) {
         return next(error);

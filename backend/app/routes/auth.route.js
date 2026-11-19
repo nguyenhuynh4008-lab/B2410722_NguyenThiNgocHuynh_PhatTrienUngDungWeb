@@ -15,9 +15,10 @@ router.post("/dangnhap", auth.login);
 // Phải qua verifyDocGia trước khi được chạy getMe.
 router.get("/me", verifyDocGia, auth.getMe);
 router.put("/me", verifyDocGia, auth.updateMe);
-
 // Đổi mật khẩu của chính độc giả đang đăng nhập.
 router.put("/doimatkhau", verifyDocGia, auth.changePassword);
+
+router.post("/nhanvien/dangnhap", auth.loginNhanVien);
 
 // Xuất router để app.js sử dụng.
 module.exports = router;

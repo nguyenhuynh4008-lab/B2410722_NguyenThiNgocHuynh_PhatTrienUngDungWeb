@@ -2,6 +2,7 @@ const jwt = require("jsonwebtoken");
 const config = require("../config");
 const MongoDB = require("../utils/mongodb.util");
 const DocGiaService = require("../services/docgia.service");
+const NhanVienService = require("../services/nhanvien.service");
 
 // Kiểm tra đăng nhập của độc giả.
 exports.verifyDocGia = async (req, res, next) => {
@@ -73,6 +74,87 @@ exports.verifyDocGia = async (req, res, next) => {
         return next();
     } catch (error) {
         // Lỗi truy vấn database chuyển đến middleware xử lý lỗi.
+        return next(error);
+    }
+};
+
+// Kiểm tra đăng nhập và quyền nhân viên.
+exports.verifyNhanVien = async (req, res, next) => {
+    // Đọc header chứa token.
+    const authorization = req.get("Authorization");
+
+    if (!authorization || !authorization.startsWith("Bearer ")) {
+        return res.status(401).json({
+            message: "Vui lòng đăng nhập để sử dụng chức năng này",
+        });
+    }
+
+    // Lấy token sau phần "Bearer ".
+    const token = authorization.slice(7).trim();
+
+    let decoded;
+
+    try {
+        // Kiểm tra chữ ký và thời hạn token.
+        decoded = jwt.verify(token, config.auth.jwtSecret, {
+            algorithms: ["HS256"],
+        });
+    } catch (error) {
+        return res.status(401).json({
+            message: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn",
+        });
+    }
+
+    // Kiểm tra nội dung token.
+    if (!decoded || typeof decoded !== "object") {
+        return res.status(401).json({
+            message: "Thông tin xác thực không hợp lệ",
+        });
+    }
+
+    // Token hợp lệ nhưng không có quyền nhân viên.
+    if (decoded.role !== "nhanvien") {
+        return res.status(403).json({
+            message: "Bạn không có quyền sử dụng chức năng này",
+        });
+    }
+
+    if (typeof decoded.MSNV !== "string" || !decoded.MSNV.trim()) {
+        return res.status(401).json({
+            message: "Thông tin nhân viên trong token không hợp lệ",
+        });
+    }
+
+    try {
+        const nhanVienService = new NhanVienService(MongoDB.db);
+
+        // Kiểm tra tài khoản hiện tại trong database.
+        const nhanVien = await nhanVienService.findByMSNV(decoded.MSNV);
+
+        if (!nhanVien) {
+            return res.status(401).json({
+                message: "Tài khoản nhân viên không còn tồn tại",
+            });
+        }
+
+        if (nhanVien.TrangThai !== "active") {
+            return res.status(403).json({
+                message: "Tài khoản nhân viên đã bị khóa",
+            });
+        }
+
+        // Lưu thông tin cần thiết cho Controller sử dụng sau này.
+        // Không đưa mật khẩu vào đối tượng này.
+        req.nhanVien = {
+            MSNV: nhanVien.MSNV,
+            HoTenNV: nhanVien.HoTenNV,
+            ChucVu: nhanVien.ChucVu,
+            TrangThai: nhanVien.TrangThai,
+        };
+
+        // Cho phép chuyển sang Controller.
+        return next();
+    } catch (error) {
         return next(error);
     }
 };

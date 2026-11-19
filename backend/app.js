@@ -4,6 +4,7 @@ const cors = require("cors");
 const nhaXuatBanRouter = require("./app/routes/nhaxuatban.route");
 const sachRouter = require("./app/routes/sach.route");
 const authRouter = require("./app/routes/auth.route");
+const docGiaRouter = require("./app/routes/docgia.route");
 
 const app = express();
 
@@ -25,13 +26,11 @@ app.get("/", (req, res) => {
     });
 });
 
-// Các API nhà xuất bản.
+// Đăng ký các router.
 app.use("/api/nhaxuatban", nhaXuatBanRouter);
-
-// Các API sách.
 app.use("/api/sach", sachRouter);
-
 app.use("/api/auth", authRouter);
+app.use("/api/docgia", docGiaRouter);
 
 // Xử lý đường dẫn không tồn tại.
 app.use((req, res) => {

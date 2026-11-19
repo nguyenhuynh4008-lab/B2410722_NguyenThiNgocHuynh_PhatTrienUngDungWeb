@@ -118,6 +118,79 @@ class DocGiaService {
         // Trả true nếu có tài khoản đáp ứng điều kiện cập nhật.
         return result.matchedCount === 1;
     }
+
+    // Lấy danh sách độc giả, có thể tìm theo mã, tên hoặc email.
+    async findAll(keyword = "") {
+        let filter = {};
+
+        if (keyword) {
+            // Để các ký tự đặc biệt được hiểu là văn bản thông thường.
+            const escapedKeyword = keyword.replace(
+                /[.*+?^${}()|[\]\\]/g,
+                "\\$&",
+            );
+
+            filter = {
+                $or: [
+                    {
+                        MaDocGia: {
+                            // Tìm kiếm
+                            $regex: escapedKeyword,
+                            // không phân biệt chữ hoa/thường
+                            $options: "i",
+                        },
+                    },
+                    {
+                        HoLot: {
+                            $regex: escapedKeyword,
+                            $options: "i",
+                        },
+                    },
+                    {
+                        Ten: {
+                            $regex: escapedKeyword,
+                            $options: "i",
+                        },
+                    },
+                    {
+                        Email: {
+                            $regex: escapedKeyword,
+                            $options: "i",
+                        },
+                    },
+                ],
+            };
+        }
+
+        return await this.DocGia.find(filter, {
+            projection: {
+                Password: 0,
+            },
+        })
+            .sort({ Ten: 1, HoLot: 1 })
+            .toArray();
+    }
+
+    // Khóa hoặc mở khóa tài khoản độc giả.
+    async updateStatus(maDocGia, trangThai) {
+        return await this.DocGia.findOneAndUpdate(
+            {
+                MaDocGia: maDocGia,
+            },
+            {
+                $set: {
+                    TrangThai: trangThai,
+                },
+            },
+            {
+                returnDocument: "after",
+                includeResultMetadata: false,
+                projection: {
+                    Password: 0,
+                },
+            },
+        );
+    }
 }
 
 module.exports = DocGiaService;
