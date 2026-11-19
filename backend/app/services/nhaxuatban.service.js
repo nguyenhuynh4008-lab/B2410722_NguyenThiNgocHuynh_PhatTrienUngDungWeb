@@ -6,6 +6,9 @@ class NhaXuatBanService {
 
     // Lấy danh sách nhà xuất bản.
     async findAll() {
+        // {} là điều kiện tìm kiếm rỗng, nghĩa là không có điều kiện lọc.
+        // Phương thức find() trả về một đối tượng con trỏ (Cursor), chứ chưa trực tiếp trả về một mảng JavaScript thông thường.
+        // toArray() có nhiệm vụ lấy các document từ Cursor và chuyển chúng thành một mảng.
         return await this.NhaXuatBan.find({}).sort({ MaNXB: 1 }).toArray();
     }
 
@@ -17,9 +20,11 @@ class NhaXuatBanService {
             DiaChi: data.DiaChi,
         };
 
+        // insertOne(): Thêm một document vào collection.
         const result = await this.NhaXuatBan.insertOne(document);
 
         return {
+            // lấy tất cả thuộc tính bên trong document
             ...document,
             _id: result.insertedId,
         };
@@ -27,6 +32,7 @@ class NhaXuatBanService {
 
     // Cập nhật tên và địa chỉ, giữ nguyên mã.
     async update(maNXB, data) {
+        // findOneAndUpdate(): Tìm một document phù hợp với điều kiện, sau đó cập nhật document đó.
         return await this.NhaXuatBan.findOneAndUpdate(
             { MaNXB: maNXB },
             {
@@ -36,6 +42,7 @@ class NhaXuatBanService {
                 },
             },
             {
+                // trả dữ liệu sau khi sửa.
                 returnDocument: "after",
                 includeResultMetadata: false,
             },
@@ -57,6 +64,7 @@ class NhaXuatBanService {
             MaNXB: maNXB,
         });
 
+        // deletedCount là số document đã bị xóa.
         return result.deletedCount;
     }
 }

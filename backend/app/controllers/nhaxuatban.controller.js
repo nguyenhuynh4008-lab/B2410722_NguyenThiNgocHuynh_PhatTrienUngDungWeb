@@ -1,6 +1,8 @@
 const NhaXuatBanService = require("../services/nhaxuatban.service");
 const MongoDB = require("../utils/mongodb.util");
 
+// next là hàm dùng để chuyển quyền xử lý cho middleware tiếp theo.
+// Trong đoạn code này, nó được dùng để chuyển lỗi đến middleware xử lý lỗi.
 exports.findAll = async (req, res, next) => {
     try {
         const nhaXuatBanService = new NhaXuatBanService(MongoDB.db);
@@ -15,12 +17,14 @@ exports.findAll = async (req, res, next) => {
 
 exports.create = async (req, res, next) => {
     const { MaNXB, TenNXB, DiaChi } = req.body || {};
-
+    //  req.body || {}; Nếu req.body không có giá trị hợp lệ (ví dụ undefined hoặc null) thì sử dụng một đối tượng rỗng {} thay thế.
     // Kiểm tra kiểu dữ liệu và nội dung bắt buộc.
     if (
         typeof MaNXB !== "string" ||
         typeof TenNXB !== "string" ||
         typeof DiaChi !== "string" ||
+        // trim() là phương thức loại bỏ khoảng trắng ở đầu và cuối chuỗi.
+        // chuỗi rỗng "" được xem là false khi chuyển sang kiểu Boolean.
         !MaNXB.trim() ||
         !TenNXB.trim() ||
         !DiaChi.trim()
@@ -43,6 +47,7 @@ exports.create = async (req, res, next) => {
         });
     }
 
+    // Controller bắt đầu giao nhiệm vụ thêm dữ liệu cho Service.
     try {
         const nhaXuatBanService = new NhaXuatBanService(MongoDB.db);
 
@@ -52,8 +57,10 @@ exports.create = async (req, res, next) => {
             DiaChi: DiaChi.trim(),
         });
 
+        // .json(document): Gửi thông tin nhà xuất bản vừa được thêm dưới dạng JSON.
         return res.status(201).json(document);
     } catch (error) {
+        // 11000 là mã lỗi MongoDB thường dùng khi vi phạm ràng buộc duy nhất
         if (error.code === 11000) {
             return res.status(409).json({
                 message: "Mã nhà xuất bản đã tồn tại",
@@ -64,6 +71,7 @@ exports.create = async (req, res, next) => {
     }
 };
 exports.update = async (req, res, next) => {
+    // params dùng để lấy các giá trị được truyền trực tiếp trên URL
     const maNXB = req.params.maNXB.trim().toUpperCase();
     const { TenNXB, DiaChi } = req.body || {};
 

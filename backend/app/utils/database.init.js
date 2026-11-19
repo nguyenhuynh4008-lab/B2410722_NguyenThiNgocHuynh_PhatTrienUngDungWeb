@@ -8,6 +8,8 @@ async function initializeDatabase(db) {
     ];
 
     for (const name of collectionNames) {
+        // db.listCollections({ name }): Lấy danh sách collection có tên khớp với name.
+        // .hasNext(): Kiểm tra có collection phù hợp hay không.
         const exists = await db.listCollections({ name }).hasNext();
 
         if (!exists) {
@@ -33,6 +35,21 @@ async function initializeDatabase(db) {
     await db
         .collection("TheoDoiMuonSach")
         .createIndex({ MaDocGia: 1, MaSach: 1, NgayMuon: 1 }, { unique: true });
+    // Ngăn hai tài khoản sử dụng cùng email.
+    await db.collection("DocGia").createIndex(
+        // tạo chỉ mục trên trường Email.
+        // 1: Chỉ mục theo thứ tự tăng dần
+        { Email: 1 },
+        {
+            // giá trị của trường Email phải duy nhất đối với những document thuộc phạm vi của Index.
+            unique: true,
+
+            // Chỉ áp dụng cho hồ sơ có Email dạng chuỗi.
+            partialFilterExpression: {
+                Email: { $type: "string" },
+            },
+        },
+    );
 }
 
 module.exports = initializeDatabase;
