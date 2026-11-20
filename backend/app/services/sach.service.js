@@ -1,7 +1,11 @@
+const runInventoryTask = require("../utils/inventory-queue");
+const ApiError = require("../api-error");
+
 class SachService {
     constructor(db) {
         this.Sach = db.collection("Sach");
         this.NhaXuatBan = db.collection("NhaXuatBan");
+        this.db = db;
     }
 
     // Lấy danh sách hoặc tìm sách theo tên, tác giả.
@@ -69,25 +73,49 @@ class SachService {
     }
     // Cập nhật sách, giữ nguyên mã sách.
     async update(maSach, data) {
-        return await this.Sach.findOneAndUpdate(
-            { MaSach: maSach },
-            {
-                $set: {
-                    TenSach: data.TenSach,
-                    DonGia: data.DonGia,
-                    SoQuyen: data.SoQuyen,
-                    NamXuatBan: data.NamXuatBan,
-                    MaNXB: data.MaNXB,
-                    "NguonGoc/TacGia": data["NguonGoc/TacGia"],
+        return await runInventoryTask(async () => {
+            const borrowingCount = await this.db
+                .collection("TheoDoiMuonSach")
+                .countDocuments({
+                    MaSach: maSach,
+                    TrangThai: "borrowing",
+                });
+
+            const holdingCount = await this.db
+                .collection("YeuCauMuonSach")
+                .countDocuments({
+                    MaSach: maSach,
+                    TrangThai: "approved",
+                    ConHieuLuc: true,
+                    HanNhan: { $gte: new Date() },
+                });
+
+            // Tổng số quyển không được thấp hơn số đang mượn và giữ.
+            if (data.SoQuyen < borrowingCount + holdingCount) {
+                throw new ApiError(
+                    409,
+                    "Số quyển không được thấp hơn số đang mượn và chờ nhận",
+                );
+            }
+
+            return await this.Sach.findOneAndUpdate(
+                { MaSach: maSach },
+                {
+                    $set: {
+                        TenSach: data.TenSach,
+                        DonGia: data.DonGia,
+                        SoQuyen: data.SoQuyen,
+                        NamXuatBan: data.NamXuatBan,
+                        MaNXB: data.MaNXB,
+                        "NguonGoc/TacGia": data["NguonGoc/TacGia"],
+                    },
                 },
-            },
-            {
-                // returnDocument: "after": trả dữ liệu sau khi sửa.
-                // Không tìm thấy sách thì trả null, không tự tạo sách mới.
-                returnDocument: "after",
-                includeResultMetadata: false,
-            },
-        );
+                {
+                    returnDocument: "after",
+                    includeResultMetadata: false,
+                },
+            );
+        });
     }
     // Tìm một sách theo mã.
     async findByCode(maSach) {

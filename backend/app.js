@@ -5,6 +5,9 @@ const nhaXuatBanRouter = require("./app/routes/nhaxuatban.route");
 const sachRouter = require("./app/routes/sach.route");
 const authRouter = require("./app/routes/auth.route");
 const docGiaRouter = require("./app/routes/docgia.route");
+const yeuCauMuonRouter = require("./app/routes/yeucaumuon.route");
+const ApiError = require("./app/api-error");
+const theoDoiMuonRouter = require("./app/routes/theodoimuon.route");
 
 const app = express();
 
@@ -31,6 +34,8 @@ app.use("/api/nhaxuatban", nhaXuatBanRouter);
 app.use("/api/sach", sachRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/docgia", docGiaRouter);
+app.use("/api/yeucaumuon", yeuCauMuonRouter);
+app.use("/api/muonsach", theoDoiMuonRouter);
 
 // Xử lý đường dẫn không tồn tại.
 app.use((req, res) => {
@@ -39,12 +44,19 @@ app.use((req, res) => {
     });
 });
 
-// Xử lý lỗi.
+// Xử lý lỗi do các Controller chuyển đến.
 app.use((error, req, res, next) => {
+    // Lỗi nghiệp vụ: trả mã và thông báo đã được chủ động thiết lập.
+    if (error instanceof ApiError) {
+        return res.status(error.statusCode).json({
+            message: error.message,
+        });
+    }
+
+    // Lỗi ngoài dự kiến: ghi chi tiết ở Terminal.
     console.error(error);
 
-    // Khi controller gọi next(error), Express chuyển lỗi đến đây và trả mã 500
-    res.status(500).json({
+    return res.status(500).json({
         message: "Đã xảy ra lỗi phía máy chủ",
     });
 });

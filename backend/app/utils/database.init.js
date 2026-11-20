@@ -5,6 +5,7 @@ async function initializeDatabase(db) {
         "NhaXuatBan",
         "TheoDoiMuonSach",
         "NhanVien",
+        "YeuCauMuonSach",
     ];
 
     for (const name of collectionNames) {
@@ -47,6 +48,40 @@ async function initializeDatabase(db) {
             // Chỉ áp dụng cho hồ sơ có Email dạng chuỗi.
             partialFilterExpression: {
                 Email: { $type: "string" },
+            },
+        },
+    );
+
+    // Mỗi độc giả chỉ có một yêu cầu còn hiệu lực cho cùng sách.
+    await db.collection("YeuCauMuonSach").createIndex(
+        {
+            MaDocGia: 1,
+            MaSach: 1,
+        },
+        {
+            unique: true,
+            // partialFilterExpression: Tạo điều kiện lọc để Index chỉ áp dụng cho những document thỏa mãn điều kiện.
+            partialFilterExpression: {
+                // ConHieuLuc: true dùng cho yêu cầu đang chờ hoặc đã duyệt chờ nhận. Khi yêu cầu bị hủy, từ chối, hết hạn hoặc đã nhận sách, sẽ chuyển thành false.
+                ConHieuLuc: true,
+            },
+        },
+    );
+
+    // Mã yêu cầu phải duy nhất.
+    await db
+        .collection("YeuCauMuonSach")
+        .createIndex({ MaYeuCau: 1 }, { unique: true });
+
+    // Mỗi yêu cầu chỉ được tạo thành một lượt mượn.
+    await db.collection("TheoDoiMuonSach").createIndex(
+        { MaYeuCau: 1 },
+        {
+            unique: true,
+
+            // Cho phép giữ dữ liệu cũ nếu chưa có MaYeuCau.
+            partialFilterExpression: {
+                MaYeuCau: { $type: "string" },
             },
         },
     );
