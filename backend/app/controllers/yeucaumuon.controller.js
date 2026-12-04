@@ -1,6 +1,10 @@
 const YeuCauMuonService = require("../services/yeucaumuon.service");
 const MongoDB = require("../utils/mongodb.util");
 const ApiError = require("../api-error");
+const {
+    recoverPendingSettlements,
+    countRepairing,
+} = require("../utils/loan-inventory");
 
 // Độc giả gửi yêu cầu mượn sách.
 exports.create = async (req, res, next) => {

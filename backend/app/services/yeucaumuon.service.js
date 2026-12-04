@@ -2,6 +2,11 @@
 const { randomUUID } = require("node:crypto");
 const ApiError = require("../api-error");
 const runInventoryTask = require("../utils/inventory-queue");
+const assertCanBorrow = require("../utils/borrow-eligibility");
+const {
+    recoverPendingSettlements,
+    countRepairing,
+} = require("../utils/loan-inventory");
 
 class YeuCauMuonService {
     constructor(db) {
@@ -13,79 +18,88 @@ class YeuCauMuonService {
     }
 
     // Tạo yêu cầu cho độc giả đang đăng nhập.
+    // Độc giả gửi yêu cầu mượn.
     async create(maDocGia, maSach) {
-        await this.expireApproved();
-        // Kiểm tra sách tồn tại.
-        const sach = await this.Sach.findOne({
-            MaSach: maSach,
+        return await runInventoryTask(async () => {
+            await this.expireApproved();
+            await recoverPendingSettlements(this.db, maSach);
+
+            // Kiểm tra quá hạn, vụ việc và khoản chưa thanh toán.
+            await assertCanBorrow(this.db, maDocGia);
+
+            const sach = await this.Sach.findOne({
+                MaSach: maSach,
+            });
+
+            if (!sach) {
+                throw new ApiError(404, "Không tìm thấy sách");
+            }
+
+            // Không tạo trùng yêu cầu còn hiệu lực.
+            const existingRequest = await this.YeuCauMuon.findOne({
+                MaDocGia: maDocGia,
+                MaSach: maSach,
+                ConHieuLuc: true,
+            });
+
+            if (existingRequest) {
+                throw new ApiError(
+                    409,
+                    "Bạn đã có yêu cầu đang chờ xử lý hoặc chờ nhận sách này",
+                );
+            }
+
+            // Không gửi thêm nếu đang mượn cùng đầu sách.
+            const existingLoan = await this.TheoDoiMuon.findOne({
+                MaDocGia: maDocGia,
+                MaSach: maSach,
+                TrangThai: "borrowing",
+            });
+
+            if (existingLoan) {
+                throw new ApiError(400, "Bạn đang mượn sách này");
+            }
+
+            const borrowingCount = await this.TheoDoiMuon.countDocuments({
+                MaSach: maSach,
+                TrangThai: "borrowing",
+            });
+
+            const holdingCount = await this.YeuCauMuon.countDocuments({
+                MaSach: maSach,
+                TrangThai: "approved",
+                ConHieuLuc: true,
+                HanNhan: { $gte: new Date() },
+            });
+
+            const repairingCount = await countRepairing(this.db, maSach);
+
+            const available =
+                sach.SoQuyen - borrowingCount - holdingCount - repairingCount;
+            if (available <= 0) {
+                throw new ApiError(
+                    400,
+                    "Sách hiện không còn quyển có thể mượn",
+                );
+            }
+
+            const document = {
+                MaYeuCau: `YC-${randomUUID()}`,
+                MaDocGia: maDocGia,
+                MaSach: maSach,
+                TenSach: sach.TenSach,
+                NgayTao: new Date(),
+                TrangThai: "pending",
+                ConHieuLuc: true,
+            };
+
+            const result = await this.YeuCauMuon.insertOne(document);
+
+            return {
+                ...document,
+                _id: result.insertedId,
+            };
         });
-
-        if (!sach) {
-            throw new ApiError(404, "Không tìm thấy sách");
-        }
-
-        // Kiểm tra đã có yêu cầu còn hiệu lực cho sách này chưa.
-        const existingRequest = await this.YeuCauMuon.findOne({
-            MaDocGia: maDocGia,
-            MaSach: maSach,
-            ConHieuLuc: true,
-        });
-
-        if (existingRequest) {
-            throw new ApiError(
-                409,
-                "Bạn đã có yêu cầu đang chờ xử lý hoặc chờ nhận sách này",
-            );
-        }
-
-        // Không gửi thêm yêu cầu nếu đang mượn cùng sách.
-        const existingLoan = await this.TheoDoiMuon.findOne({
-            MaDocGia: maDocGia,
-            MaSach: maSach,
-            TrangThai: "borrowing",
-        });
-
-        if (existingLoan) {
-            throw new ApiError(400, "Bạn đang mượn sách này");
-        }
-
-        // Đếm số quyển của đầu sách đang được mượn.
-        const borrowingCount = await this.TheoDoiMuon.countDocuments({
-            MaSach: maSach,
-            TrangThai: "borrowing",
-        });
-
-        // Đếm số quyển đã duyệt và còn trong thời hạn chờ nhận.
-        const holdingCount = await this.YeuCauMuon.countDocuments({
-            MaSach: maSach,
-            TrangThai: "approved",
-            //$gte: lớn hơn hoặc bằng.
-            HanNhan: { $gte: new Date() },
-        });
-
-        const available = sach.SoQuyen - borrowingCount - holdingCount;
-
-        if (available <= 0) {
-            throw new ApiError(400, "Sách hiện không còn quyển có thể mượn");
-        }
-
-        // Lưu yêu cầu mới, chưa tạo lượt mượn thực tế.
-        const document = {
-            MaYeuCau: `YC-${randomUUID()}`,
-            MaDocGia: maDocGia,
-            MaSach: maSach,
-            TenSach: sach.TenSach,
-            NgayTao: new Date(),
-            TrangThai: "pending",
-            ConHieuLuc: true,
-        };
-
-        const result = await this.YeuCauMuon.insertOne(document);
-
-        return {
-            ...document,
-            _id: result.insertedId,
-        };
     }
 
     // Lấy các yêu cầu thuộc độc giả đang đăng nhập.
@@ -204,18 +218,9 @@ class YeuCauMuonService {
             const now = new Date();
 
             if (dongY) {
-                // Kiểm tra tài khoản độc giả còn hoạt động.
-                const reader = await this.DocGia.findOne({
-                    MaDocGia: request.MaDocGia,
-                    TrangThai: "active",
-                });
+                await recoverPendingSettlements(this.db, request.MaSach);
 
-                if (!reader) {
-                    throw new ApiError(
-                        400,
-                        "Độc giả không tồn tại hoặc tài khoản đã bị khóa",
-                    );
-                }
+                await assertCanBorrow(this.db, request.MaDocGia);
 
                 const book = await this.Sach.findOne({
                     MaSach: request.MaSach,
@@ -250,7 +255,18 @@ class YeuCauMuonService {
                     HanNhan: { $gte: now },
                 });
 
-                if (book.SoQuyen - borrowingCount - holdingCount <= 0) {
+                const repairingCount = await countRepairing(
+                    this.db,
+                    request.MaSach,
+                );
+
+                if (
+                    book.SoQuyen -
+                        borrowingCount -
+                        holdingCount -
+                        repairingCount <=
+                    0
+                ) {
                     throw new ApiError(
                         400,
                         "Không còn sách để duyệt yêu cầu này",
@@ -331,6 +347,8 @@ class YeuCauMuonService {
                 throw new ApiError(404, "Không tìm thấy yêu cầu mượn");
             }
 
+            await recoverPendingSettlements(this.db, request.MaSach);
+
             // Kiểm tra yêu cầu đã có lượt mượn chưa.
             const existingLoan = await this.TheoDoiMuon.findOne({
                 MaYeuCau: maYeuCau,
@@ -376,17 +394,8 @@ class YeuCauMuonService {
                 throw new ApiError(409, "Yêu cầu chưa có hạn nhận hợp lệ");
             }
 
-            // Kiểm tra tài khoản độc giả hiện tại.
-            const reader = await this.db.collection("DocGia").findOne({
-                MaDocGia: request.MaDocGia,
-            });
-
-            if (!reader || reader.TrangThai !== "active") {
-                throw new ApiError(
-                    400,
-                    "Tài khoản độc giả không còn hoạt động",
-                );
-            }
+            // Kiểm tra lại điều kiện mượn ngay trước khi giao sách.
+            await assertCanBorrow(this.db, request.MaDocGia);
 
             const sach = await this.Sach.findOne({
                 MaSach: request.MaSach,
@@ -420,14 +429,17 @@ class YeuCauMuonService {
                 HanNhan: { $gte: new Date() },
             });
 
-            // Số đang giữ đã bao gồm quyển dành cho yêu cầu hiện tại.
-            if (borrowingCount + holdingCount > sach.SoQuyen) {
+            const repairingCount = await countRepairing(
+                this.db,
+                request.MaSach,
+            );
+
+            if (borrowingCount + holdingCount + repairingCount > sach.SoQuyen) {
                 throw new ApiError(
                     409,
                     "Số lượng sách không còn phù hợp. Vui lòng kiểm tra lại",
                 );
             }
-
             const now = new Date();
 
             // Không giao sách nếu đã quá hạn nhận.
@@ -456,6 +468,7 @@ class YeuCauMuonService {
                 MaDocGia: request.MaDocGia,
                 MaSach: request.MaSach,
                 TenSach: sach.TenSach,
+                DonGiaKhiMuon: sach.DonGia,
                 NgayMuon: now,
                 NgayTra: null,
                 HanTra: hanTra,

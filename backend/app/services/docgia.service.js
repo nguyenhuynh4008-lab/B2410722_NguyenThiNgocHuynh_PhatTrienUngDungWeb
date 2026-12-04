@@ -1,5 +1,8 @@
 // Nạp thư viện băm mật khẩu.
 const bcrypt = require("bcryptjs");
+const ApiError = require("../api-error");
+const runInventoryTask = require("../utils/inventory-queue");
+const NhatKyService = require("./nhatky.service");
 
 // Nạp hàm tạo mã ngẫu nhiên.
 // node:crypto: Là module có sẵn của Node.js, cung cấp các chức năng liên quan đến bảo mật và mã hóa.
@@ -10,6 +13,7 @@ class DocGiaService {
     constructor(db) {
         // Truy cập collection độc giả.
         this.DocGia = db.collection("DocGia");
+        this.NhatKy = new NhatKyService(db);
     }
 
     // Đăng ký tài khoản độc giả.
@@ -172,24 +176,78 @@ class DocGiaService {
     }
 
     // Khóa hoặc mở khóa tài khoản độc giả.
-    async updateStatus(maDocGia, trangThai) {
-        return await this.DocGia.findOneAndUpdate(
-            {
-                MaDocGia: maDocGia,
-            },
-            {
-                $set: {
-                    TrangThai: trangThai,
+    // Nhân viên khóa hoặc mở khóa tài khoản độc giả.
+    async updateStatus(maDocGia, trangThai, actor) {
+        if (!["active", "blocked"].includes(trangThai)) {
+            throw new ApiError(400, "Trạng thái phải là active hoặc blocked");
+        }
+
+        return await runInventoryTask(async () => {
+            // Hàm này đã loại Password khỏi kết quả.
+            const before = await this.findByCode(maDocGia);
+
+            if (!before) {
+                return null;
+            }
+
+            // Trạng thái không đổi thì không tạo nhật ký mới.
+            if (before.TrangThai === trangThai) {
+                return before;
+            }
+
+            const after = {
+                ...before,
+                TrangThai: trangThai,
+            };
+
+            const readerName =
+                [before.HoLot, before.Ten].filter(Boolean).join(" ") ||
+                maDocGia;
+
+            return await this.NhatKy.run(
+                actor,
+                {
+                    ChucNang: "docgia",
+
+                    HanhDong: trangThai === "blocked" ? "block" : "unblock",
+
+                    MaDoiTuong: maDocGia,
+                    TenDoiTuong: readerName,
+                    Truoc: before,
+                    Sau: after,
                 },
-            },
-            {
-                returnDocument: "after",
-                includeResultMetadata: false,
-                projection: {
-                    Password: 0,
+                async () => {
+                    const document = await this.DocGia.findOneAndUpdate(
+                        {
+                            _id: before._id,
+                            TrangThai: before.TrangThai,
+                        },
+                        {
+                            $set: {
+                                TrangThai: trangThai,
+                            },
+                        },
+                        {
+                            returnDocument: "after",
+                            includeResultMetadata: false,
+
+                            projection: {
+                                Password: 0,
+                            },
+                        },
+                    );
+
+                    if (!document) {
+                        throw new ApiError(
+                            409,
+                            "Tài khoản độc giả đã thay đổi. Vui lòng tải lại",
+                        );
+                    }
+
+                    return document;
                 },
-            },
-        );
+            );
+        });
     }
 }
 

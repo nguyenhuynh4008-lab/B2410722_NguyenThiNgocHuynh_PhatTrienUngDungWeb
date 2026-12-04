@@ -1,11 +1,17 @@
 const runInventoryTask = require("../utils/inventory-queue");
 const ApiError = require("../api-error");
+const {
+    recoverPendingSettlements,
+    countRepairing,
+} = require("../utils/loan-inventory");
+const NhatKyService = require("./nhatky.service");
 
 class SachService {
     constructor(db) {
         this.Sach = db.collection("Sach");
         this.NhaXuatBan = db.collection("NhaXuatBan");
         this.db = db;
+        this.NhatKy = new NhatKyService(db);
     }
 
     // Lấy danh sách hoặc tìm sách theo tên, tác giả.
@@ -32,7 +38,7 @@ class SachService {
                         },
                     },
                     {
-                        "NguonGoc/TacGia": {
+                        TacGia: {
                             $regex: escapedKeyword,
                             $options: "i",
                         },
@@ -53,7 +59,7 @@ class SachService {
     }
 
     // Thêm sách.
-    async create(data) {
+    async create(data, actor) {
         const document = {
             MaSach: data.MaSach,
             TenSach: data.TenSach,
@@ -61,19 +67,43 @@ class SachService {
             SoQuyen: data.SoQuyen,
             NamXuatBan: data.NamXuatBan,
             MaNXB: data.MaNXB,
-            "NguonGoc/TacGia": data["NguonGoc/TacGia"],
+            TacGia: data.TacGia,
+            AnhBia: data.AnhBia ?? "",
+            MoTa: data.MoTa ?? "",
         };
 
-        const result = await this.Sach.insertOne(document);
+        return await this.NhatKy.run(
+            actor,
+            {
+                ChucNang: "sach",
+                HanhDong: "create",
+                MaDoiTuong: document.MaSach,
+                TenDoiTuong: document.TenSach,
+                Truoc: null,
+                Sau: document,
+            },
+            async () => {
+                const result = await this.Sach.insertOne(document);
 
-        return {
-            ...document,
-            _id: result.insertedId,
-        };
+                return {
+                    ...document,
+                    _id: result.insertedId,
+                };
+            },
+        );
     }
     // Cập nhật sách, giữ nguyên mã sách.
-    async update(maSach, data) {
+    async update(maSach, data, actor) {
         return await runInventoryTask(async () => {
+            await recoverPendingSettlements(this.db, maSach);
+            const before = await this.findByCode(maSach);
+
+            if (!before) {
+                return null;
+            }
+
+            const repairingCount = await countRepairing(this.db, maSach);
+
             const borrowingCount = await this.db
                 .collection("TheoDoiMuonSach")
                 .countDocuments({
@@ -90,39 +120,126 @@ class SachService {
                     HanNhan: { $gte: new Date() },
                 });
 
-            // Tổng số quyển không được thấp hơn số đang mượn và giữ.
-            if (data.SoQuyen < borrowingCount + holdingCount) {
+            if (data.SoQuyen < borrowingCount + holdingCount + repairingCount) {
                 throw new ApiError(
                     409,
-                    "Số quyển không được thấp hơn số đang mượn và chờ nhận",
+                    "Số quyển không được thấp hơn số đang mượn, chờ nhận và đang sửa",
                 );
             }
 
-            return await this.Sach.findOneAndUpdate(
-                { MaSach: maSach },
+            const changes = {
+                TenSach: data.TenSach,
+                DonGia: data.DonGia,
+                SoQuyen: data.SoQuyen,
+                NamXuatBan: data.NamXuatBan,
+                MaNXB: data.MaNXB,
+                TacGia: data.TacGia,
+            };
+
+            // Không gửi trường này thì giữ giá trị đang có.
+            // Gửi chuỗi rỗng nghĩa là xóa nội dung của trường.
+            if (data.AnhBia !== undefined) {
+                changes.AnhBia = data.AnhBia;
+            }
+
+            if (data.MoTa !== undefined) {
+                changes.MoTa = data.MoTa;
+            }
+
+            const after = {
+                ...before,
+                ...changes,
+            };
+
+            // Bấm lưu nhưng không đổi dữ liệu thì không tạo nhật ký mới.
+            if (!this.NhatKy.hasChanges("sach", before, after)) {
+                return before;
+            }
+
+            return await this.NhatKy.run(
+                actor,
                 {
-                    $set: {
-                        TenSach: data.TenSach,
-                        DonGia: data.DonGia,
-                        SoQuyen: data.SoQuyen,
-                        NamXuatBan: data.NamXuatBan,
-                        MaNXB: data.MaNXB,
-                        "NguonGoc/TacGia": data["NguonGoc/TacGia"],
-                    },
+                    ChucNang: "sach",
+                    HanhDong: "update",
+                    MaDoiTuong: maSach,
+                    TenDoiTuong: after.TenSach,
+                    Truoc: before,
+                    Sau: after,
                 },
-                {
-                    returnDocument: "after",
-                    includeResultMetadata: false,
+                async () => {
+                    const document = await this.Sach.findOneAndUpdate(
+                        { _id: before._id },
+                        { $set: changes },
+                        {
+                            returnDocument: "after",
+                            includeResultMetadata: false,
+                        },
+                    );
+
+                    if (!document) {
+                        throw new ApiError(
+                            409,
+                            "Sách đã thay đổi. Vui lòng tải lại",
+                        );
+                    }
+
+                    return document;
                 },
             );
         });
     }
-    // Tìm một sách theo mã.
-    async findByCode(maSach) {
-        return await this.Sach.findOne({
-            MaSach: maSach,
+
+    async delete(maSach, actor) {
+        return await runInventoryTask(async () => {
+            const before = await this.findByCode(maSach);
+            if (!before) return 0;
+
+            const [request, loan] = await Promise.all([
+                this.db
+                    .collection("YeuCauMuonSach")
+                    .findOne({ MaSach: maSach }),
+                this.db
+                    .collection("TheoDoiMuonSach")
+                    .findOne({ MaSach: maSach }),
+            ]);
+
+            if (request || loan) {
+                throw new ApiError(
+                    409,
+                    "Sách đã có yêu cầu hoặc lịch sử mượn, không thể xóa",
+                );
+            }
+
+            await this.NhatKy.run(
+                actor,
+                {
+                    ChucNang: "sach",
+                    HanhDong: "delete",
+                    MaDoiTuong: maSach,
+                    TenDoiTuong: before.TenSach,
+                    Truoc: before,
+                    Sau: null,
+                },
+                async () => {
+                    const result = await this.Sach.deleteOne({
+                        _id: before._id,
+                    });
+
+                    if (result.deletedCount !== 1) {
+                        throw new ApiError(
+                            409,
+                            "Sách đã thay đổi. Vui lòng tải lại",
+                        );
+                    }
+
+                    return null;
+                },
+            );
+
+            return 1;
         });
     }
+
     // Tìm một sách theo mã.
     async findByCode(maSach) {
         return await this.Sach.findOne({

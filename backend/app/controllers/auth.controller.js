@@ -514,13 +514,16 @@ exports.loginNhanVien = async (req, res, next) => {
         return res.json({
             message: "Đăng nhập nhân viên thành công",
             token,
-            nhanvien: {
-                MSNV: nhanVien.MSNV,
-                HoTenNV: nhanVien.HoTenNV,
-                ChucVu: nhanVien.ChucVu,
-            },
+            nhanvien: nhanVienService.toPublicProfile(nhanVien),
         });
     } catch (error) {
         return next(error);
     }
+};
+
+// Trả thông tin nhân viên đã được middleware xác thực.
+exports.getMeNhanVien = (req, res) => {
+    return res.json({
+        nhanvien: req.nhanVien,
+    });
 };

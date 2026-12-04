@@ -1,0 +1,47 @@
+[
+    {
+        "MaNXB": "NXB001",
+        "TenNXB": "Nhà xuất bản Kim Đồng",
+        "DiaChi": "Hà Nội"
+    },
+    {
+        "MaNXB": "NXB002",
+        "TenNXB": "Nhà xuất bản Văn học",
+        "DiaChi": "Hà Nội"
+    },
+    {
+        "MaNXB": "NXB003",
+        "TenNXB": "Nhà xuất bản Hội Nhà văn",
+        "DiaChi": "Hà Nội"
+    },
+    {
+        "MaNXB": "NXB004",
+        "TenNXB": "Nhà xuất bản Trẻ",
+        "DiaChi": "TP. Hồ Chí Minh"
+    },
+    {
+        "MaNXB": "NXB005",
+        "TenNXB": "Nhà xuất bản Tổng hợp TP. Hồ Chí Minh",
+        "DiaChi": "TP. Hồ Chí Minh"
+    },
+    {
+        "MaNXB": "NXB006",
+        "TenNXB": "Nhà xuất bản Thế Giới",
+        "DiaChi": "Hà Nội"
+    },
+    {
+        "MaNXB": "NXB007",
+        "TenNXB": "Nhà xuất bản Tri Thức",
+        "DiaChi": "Hà Nội"
+    },
+    {
+        "MaNXB": "NXB008",
+        "TenNXB": "Nhà xuất bản Phụ nữ",
+        "DiaChi": "Hà Nội"
+    },
+    {
+        "MaNXB": "NXB009",
+        "TenNXB": "Nhà xuất bản Lao động",
+        "DiaChi": "Hà Nội"
+    }
+]

@@ -51,11 +51,14 @@ exports.create = async (req, res, next) => {
     try {
         const nhaXuatBanService = new NhaXuatBanService(MongoDB.db);
 
-        const document = await nhaXuatBanService.create({
-            MaNXB: MaNXB.trim().toUpperCase(),
-            TenNXB: TenNXB.trim(),
-            DiaChi: DiaChi.trim(),
-        });
+        const document = await nhaXuatBanService.create(
+            {
+                MaNXB: MaNXB.trim().toUpperCase(),
+                TenNXB: TenNXB.trim(),
+                DiaChi: DiaChi.trim(),
+            },
+            req.nhanVien,
+        );
 
         // .json(document): Gửi thông tin nhà xuất bản vừa được thêm dưới dạng JSON.
         return res.status(201).json(document);
@@ -94,12 +97,14 @@ exports.update = async (req, res, next) => {
 
     try {
         const nhaXuatBanService = new NhaXuatBanService(MongoDB.db);
-
-        const document = await nhaXuatBanService.update(maNXB, {
-            TenNXB: TenNXB.trim(),
-            DiaChi: DiaChi.trim(),
-        });
-
+        const document = await nhaXuatBanService.update(
+            maNXB,
+            {
+                TenNXB: TenNXB.trim(),
+                DiaChi: DiaChi.trim(),
+            },
+            req.nhanVien,
+        );
         if (!document) {
             return res.status(404).json({
                 message: "Không tìm thấy nhà xuất bản",
@@ -126,7 +131,10 @@ exports.delete = async (req, res, next) => {
             });
         }
 
-        const deletedCount = await nhaXuatBanService.delete(maNXB);
+        const deletedCount = await nhaXuatBanService.delete(
+            maNXB,
+            req.nhanVien,
+        );
 
         if (deletedCount === 0) {
             return res.status(404).json({

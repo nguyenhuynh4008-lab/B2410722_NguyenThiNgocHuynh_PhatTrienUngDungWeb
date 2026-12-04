@@ -60,8 +60,11 @@ exports.updateStatus = async (req, res, next) => {
     try {
         const docGiaService = new DocGiaService(MongoDB.db);
 
-        const document = await docGiaService.updateStatus(maDocGia, TrangThai);
-
+        const document = await docGiaService.updateStatus(
+            maDocGia,
+            TrangThai,
+            req.nhanVien,
+        );
         if (!document) {
             return res.status(404).json({
                 message: "Không tìm thấy độc giả",

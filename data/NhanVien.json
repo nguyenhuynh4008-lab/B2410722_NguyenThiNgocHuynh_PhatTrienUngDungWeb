@@ -1,0 +1,50 @@
+[
+    {
+        "MSNV": "NV001",
+        "HoTenNV": "Nguyễn Văn An",
+        "ChucVu": "Quản lý",
+        "NgaySinh": "1985-03-15",
+        "Phai": "Nam",
+        "NgayVaoLam": "2018-08-01",
+        "DiaChi": "Cần Thơ",
+        "SoDienThoai": "0900000001",
+        "TrangThai": "active",
+        "Password": "$2b$12$hG/ZNSrwd.ivodmtb6YGzOtvEkF8rnSjSyVPzuEV9yyMC/XuOnRyy"
+    },
+    {
+        "MSNV": "NV002",
+        "HoTenNV": "Trần Thị Bình",
+        "ChucVu": "Nhân viên",
+        "NgaySinh": "1994-07-20",
+        "Phai": "Nữ",
+        "NgayVaoLam": "2021-09-01",
+        "DiaChi": "Cần Thơ",
+        "SoDienThoai": "0900000002",
+        "TrangThai": "active",
+        "Password": "$2b$12$WFN6cf4DI9B/ue046oIvKOkIkOfSdDsxMW0PAXhMUWguCKubkhXLu"
+    },
+    {
+        "MSNV": "NV003",
+        "HoTenNV": "Lê Minh Cường",
+        "ChucVu": "Nhân viên",
+        "NgaySinh": "1996-11-12",
+        "Phai": "Nam",
+        "NgayVaoLam": "2022-06-15",
+        "DiaChi": "Cần Thơ",
+        "SoDienThoai": "0900000003",
+        "TrangThai": "active",
+        "Password": "$2b$12$vzX5RUyzFzxVwgVB41seEeIcyP3ASGOK8mcMBJFuQjbggDYq58YXS"
+    },
+    {
+        "MSNV": "NV004",
+        "HoTenNV": "Phạm Ngọc Dung",
+        "ChucVu": "Nhân viên",
+        "NgaySinh": "1998-02-25",
+        "Phai": "Nữ",
+        "NgayVaoLam": "2023-02-01",
+        "DiaChi": "Cần Thơ",
+        "SoDienThoai": "0900000004",
+        "TrangThai": "active",
+        "Password": "$2b$12$u21jOwPIeSasJCyNejOcoOctrfN.rsHg9HxAzZRILdEPRjhmCOlma"
+    }
+]

@@ -145,16 +145,32 @@ exports.verifyNhanVien = async (req, res, next) => {
 
         // Lưu thông tin cần thiết cho Controller sử dụng sau này.
         // Không đưa mật khẩu vào đối tượng này.
-        req.nhanVien = {
-            MSNV: nhanVien.MSNV,
-            HoTenNV: nhanVien.HoTenNV,
-            ChucVu: nhanVien.ChucVu,
-            TrangThai: nhanVien.TrangThai,
-        };
+        // Chỉ lấy thông tin cần hiển thị, không đưa mật khẩu vào.
+        req.nhanVien = nhanVienService.toPublicProfile(nhanVien);
 
         // Cho phép chuyển sang Controller.
         return next();
     } catch (error) {
         return next(error);
     }
+};
+
+// Kiểm tra đăng nhập nhân viên rồi kiểm tra chức vụ quản lý.
+exports.verifyQuanLy = (req, res, next) => {
+    return exports.verifyNhanVien(req, res, (error) => {
+        // Nếu có lỗi truy vấn database, chuyển đến bộ xử lý lỗi.
+        if (error) {
+            return next(error);
+        }
+
+        // req.nhanVien được verifyNhanVien lấy từ MongoDB.
+        if (req.nhanVien.ChucVu !== "Quản lý") {
+            return res.status(403).json({
+                message: "Chỉ người quản lý được sử dụng chức năng này",
+            });
+        }
+
+        // Đúng chức vụ thì được chạy Controller phía sau.
+        return next();
+    });
 };

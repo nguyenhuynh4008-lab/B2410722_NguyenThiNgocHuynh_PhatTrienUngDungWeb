@@ -1,0 +1,51 @@
+/* Các màu dùng chung cho giao diện. */
+:root {
+  --library-green: #166534;
+  --library-green-light: #dcfce7;
+  --library-background: #f0fdf4;
+  --library-text: #1f2937;
+}
+
+/* Nền và màu chữ chung. */
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--library-background);
+  color: var(--library-text);
+}
+
+/* Cho ứng dụng chiếm toàn bộ chiều ngang. */
+#app {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Nội dung ngắn vẫn đẩy chân trang xuống cuối màn hình. */
+.app-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Thanh tiêu đề màu xanh lá đậm. */
+.app-header {
+  background-color: var(--library-green);
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+}
+
+/* Tiêu đề trang màu xanh lá đậm. */
+h1 {
+  color: var(--library-green);
+}
+
+/* Màu phần tiêu đề bảng theo cơ chế của Bootstrap. */
+.table-brand {
+  --bs-table-bg: var(--library-green-light);
+  --bs-table-color: var(--library-green);
+  --bs-table-border-color: #bbdfc5;
+}

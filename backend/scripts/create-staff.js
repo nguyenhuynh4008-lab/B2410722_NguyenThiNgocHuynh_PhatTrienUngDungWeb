@@ -29,7 +29,7 @@ async function createStaff() {
             MSNV: "NV001",
             HoTenNV: "Nhân viên thư viện",
             Password: passwordHash,
-            ChucVu: "Nhân viên quản lý",
+            ChucVu: "Quản lý",
             DiaChi: "Cần Thơ",
             SoDienThoai: "0900000001",
             TrangThai: "active",

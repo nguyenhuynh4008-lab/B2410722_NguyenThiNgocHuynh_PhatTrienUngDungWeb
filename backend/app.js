@@ -36,7 +36,9 @@ app.use("/api/auth", authRouter);
 app.use("/api/docgia", docGiaRouter);
 app.use("/api/yeucaumuon", yeuCauMuonRouter);
 app.use("/api/muonsach", theoDoiMuonRouter);
-
+app.use("/api/nhanvien", require("./app/routes/nhanvien.route"));
+app.use("/api/nhatky", require("./app/routes/nhatky.route"));
+app.use("/api/dubao", require("./app/routes/dubao.route"));
 // Xử lý đường dẫn không tồn tại.
 app.use((req, res) => {
     res.status(404).json({

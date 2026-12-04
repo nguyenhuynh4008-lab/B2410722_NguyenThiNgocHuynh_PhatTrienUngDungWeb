@@ -21,8 +21,7 @@ exports.findMine = async (req, res, next) => {
 exports.findAllForStaff = async (req, res, next) => {
     const trangThai = req.query.trangthai ?? "";
 
-    // Hiện tại phần cơ bản có hai trạng thái lượt mượn.
-    const allowedStatuses = ["borrowing", "returned"];
+    const allowedStatuses = ["borrowing", "returned", "lost"];
 
     if (
         typeof trangThai !== "string" ||
@@ -68,6 +67,154 @@ exports.returnBook = async (req, res, next) => {
 
         return res.json({
             message: "Đã xác nhận trả sách",
+            luotmuon: document,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Nhân viên xử lý trả bình thường, hỏng hoặc mất sách.
+exports.processLoan = async (req, res, next) => {
+    const code = req.params.maTheoDoiMuon?.trim() ?? "";
+
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(code)) {
+        return res.status(400).json({
+            message: "Mã lượt mượn không hợp lệ",
+        });
+    }
+
+    if (
+        !req.body ||
+        typeof req.body !== "object" ||
+        Array.isArray(req.body) ||
+        typeof req.body.TinhTrangSach !== "string"
+    ) {
+        return res.status(400).json({
+            message: "Vui lòng gửi tình trạng sách cần xử lý",
+        });
+    }
+
+    try {
+        const service = new TheoDoiMuonService(MongoDB.db);
+
+        const document = await service.returnBook(
+            code,
+            req.nhanVien.MSNV,
+            req.body,
+        );
+
+        return res.json({
+            message:
+                document.TrangThai === "lost"
+                    ? "Đã ghi nhận mất sách và khoản phải thanh toán"
+                    : "Đã ghi nhận trả sách và kết quả xử lý",
+            luotmuon: document,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Nhân viên xác nhận đã thu đủ tiền.
+exports.confirmPayment = async (req, res, next) => {
+    const code = req.params.maTheoDoiMuon?.trim() ?? "";
+
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(code)) {
+        return res.status(400).json({
+            message: "Mã lượt mượn không hợp lệ",
+        });
+    }
+
+    if (
+        req.body != null &&
+        (typeof req.body !== "object" ||
+            Array.isArray(req.body) ||
+            Object.keys(req.body).length > 0)
+    ) {
+        return res.status(400).json({
+            message: "Chọn Body → none. Số tiền lấy từ kết quả xử lý đã lưu",
+        });
+    }
+
+    try {
+        const service = new TheoDoiMuonService(MongoDB.db);
+
+        const document = await service.confirmPayment(code, req.nhanVien.MSNV);
+
+        return res.json({
+            message: "Đã ghi nhận thanh toán đầy đủ",
+            luotmuon: document,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Nhân viên xác nhận sách đã sửa xong.
+exports.completeRepair = async (req, res, next) => {
+    const code = req.params.maTheoDoiMuon?.trim() ?? "";
+
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(code)) {
+        return res.status(400).json({
+            message: "Mã lượt mượn không hợp lệ",
+        });
+    }
+
+    if (
+        req.body != null &&
+        (typeof req.body !== "object" ||
+            Array.isArray(req.body) ||
+            Object.keys(req.body).length > 0)
+    ) {
+        return res.status(400).json({
+            message: "Chọn Body → none để xác nhận sửa xong",
+        });
+    }
+
+    try {
+        const service = new TheoDoiMuonService(MongoDB.db);
+
+        const document = await service.completeRepair(code, req.nhanVien.MSNV);
+
+        return res.json({
+            message: "Đã xác nhận sách sửa xong và có thể cho mượn lại",
+            luotmuon: document,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Độc giả gia hạn lượt mượn của chính mình.
+exports.renewLoan = async (req, res, next) => {
+    const code = req.params.maTheoDoiMuon?.trim() ?? "";
+
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(code)) {
+        return res.status(400).json({
+            message: "Mã lượt mượn không hợp lệ",
+        });
+    }
+
+    // Không nhận hạn trả, số ngày hoặc mã độc giả từ client.
+    if (
+        req.body != null &&
+        (typeof req.body !== "object" ||
+            Array.isArray(req.body) ||
+            Object.keys(req.body).length > 0)
+    ) {
+        return res.status(400).json({
+            message: "Chọn Body → none. Hệ thống tự gia hạn thêm 7 ngày",
+        });
+    }
+
+    try {
+        const service = new TheoDoiMuonService(MongoDB.db);
+
+        const document = await service.renewLoan(code, req.docGia.MaDocGia);
+
+        return res.json({
+            message: "Đã gia hạn thêm 7 ngày tính từ hạn trả cũ",
             luotmuon: document,
         });
     } catch (error) {
